@@ -1,0 +1,83 @@
+version: "3.8"
+
+services:
+
+  nginx-proxy:
+    image: jwilder/nginx-proxy:latest
+    container_name: nginx-proxy
+    restart: unless-stopped
+
+    labels:
+      com.github.nginx-proxy.nginx: "true"
+
+    ports:
+      - "80:80"
+      - "443:443"
+
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - nginx_certs:/etc/nginx/certs
+      - nginx_vhost:/etc/nginx/vhost.d
+      - nginx_html:/usr/share/nginx/html
+      - nginx_dhparam:/etc/nginx/dhparam
+
+    networks:
+      - agentic_net
+
+  letsencrypt:
+    image: jrcs/letsencrypt-nginx-proxy-companion:latest
+    container_name: nginx-proxy-le
+    restart: unless-stopped
+
+    environment:
+      - DEFAULT_EMAIL=${LETSENCRYPT_EMAIL}
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - nginx_certs:/etc/nginx/certs
+      - nginx_vhost:/etc/nginx/vhost.d
+      - nginx_html:/usr/share/nginx/html
+      - nginx_acme:/etc/acme.sh
+      - nginx_dhparam:/etc/nginx/dhparam
+
+    depends_on:
+      - nginx-proxy
+
+    networks:
+      - agentic_net
+
+  agentic_app:
+    image: shandba92/nltosql-agentic-ai:latest
+    container_name: agentic_app
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      - VIRTUAL_HOST=${DOMAIN}
+      - LETSENCRYPT_HOST=${DOMAIN}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL}
+      - VIRTUAL_PORT=7860
+
+    expose:
+      - "7860"
+      - "8080"
+
+    depends_on:
+      - nginx-proxy
+      - letsencrypt
+
+    networks:
+      - agentic_net
+
+networks:
+  agentic_net:
+    driver: bridge
+
+volumes:
+  nginx_certs:
+  nginx_vhost:
+  nginx_html:
+  nginx_acme:
+  nginx_dhparam:
